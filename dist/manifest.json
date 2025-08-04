@@ -1,0 +1,26 @@
+{
+    "manifest_version": 3,
+    "name": "Sponsorship Checker",
+    "version": "1.0.0",
+    "description": "Checks if the company on the page offers sponsorship.",
+    "permissions": ["storage", "scripting", "activeTab"],
+    "host_permissions": ["*://*/*"],
+    "background": { "service_worker": "background.js" },
+    "action": {
+      "default_title": "Sponsorship Checker",
+      "default_popup": "popup.html"
+    },
+    "content_scripts": [
+      {
+        "matches": ["*://*/*"],
+        "js": ["contentScript.js"]
+      }
+    ],
+    "web_accessible_resources": [
+      {
+        "resources": ["sponsorshipList.json"],
+        "matches": ["<all_urls>"]
+      }
+    ]
+  }
+  
