@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output
+/dist/
+*.log
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# TypeScript
+*.tsbuildinfo
+
+# Env
+.env

@@ -4,52 +4,36 @@ type BadgeMsg = { type: "setBadge"; text: string };
 let sponsorshipList: string[] = [];
 let normalizedSponsorshipList: string[] = [];
 
-// Function to normalize company names for better matching
+// Enhanced normalization with better diacritic handling
 function normalizeCompanyName(name: string): string {
     return name
+        .normalize('NFKD')                         // Strip diacritics
+        .replace(/\p{Diacritic}/gu, '')           // Remove combining marks
         .toLowerCase()
         .trim()
-        // Remove common company suffixes and legal designations
-        .replace(/\s*\([^)]*\)/g, '') // Remove content in parentheses like "(UK)" or "(USA)"
-        .replace(/\s*\[[^\]]*\]/g, '') // Remove content in brackets
-        .replace(/\b(limited|ltd|corporation|corp|company|co|inc|incorporated|llc|llp|plc|group|holdings|international|intl|global|solutions|services|technologies|tech|systems|consulting|partners)\b/gi, '')
-        // Remove punctuation and extra spaces
-        .replace(/[.,;:!?'"]/g, '')
+        // Remove content in parentheses/brackets
+        .replace(/\s*\([^)]*\)/g, '')
+        .replace(/\s*\[[^\]]*\]/g, '')
+        // Remove common suffixes (expanded list)
+        .replace(/\b(ag|sa|kk|bv|srl|limited|ltd|corporation|corp|company|co|inc|incorporated|llc|llp|plc|group|holdings|international|intl|global|solutions|services|technologies|tech|systems|consulting|partners)\b/gi, '')
+        // Remove punctuation & extra spaces
+        .replace(/[.,;:!?'"\-]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 }
 
-// Function to check if a company name matches any in the sponsorship list
+// Check function remains unchanged
 function isCompanySponsored(companyName: string): boolean {
-    const normalizedInput = normalizeCompanyName(companyName);
-
-    // Skip very short or generic names
-    if (normalizedInput.length < 4) {
-        return false;
-    }
-
-    // First try exact match on normalized names
-    if (normalizedSponsorshipList.includes(normalizedInput)) {
-        return true;
-    }
-
-    // More conservative partial matching
-    return normalizedSponsorshipList.some(sponsorCompany => {
-        // Skip very short names to avoid false positives
-        if (sponsorCompany.length < 4) {
-            return false;
-        }
-
-        // For partial matching, require longer overlap and check both directions more carefully
-        const minOverlap = Math.min(normalizedInput.length, sponsorCompany.length) * 0.7; // 70% overlap required
-
-        // Check if the shorter name is contained in the longer name (more conservative)
-        if (normalizedInput.length <= sponsorCompany.length) {
-            // Input name should be substantially contained in sponsor name
-            return sponsorCompany.includes(normalizedInput) && normalizedInput.length >= 5;
+    const norm = normalizeCompanyName(companyName);
+    if (norm.length < 4) return false;
+    if (normalizedSponsorshipList.includes(norm)) return true;
+    return normalizedSponsorshipList.some(sponsor => {
+        if (sponsor.length < 4) return false;
+        const minOverlap = Math.min(norm.length, sponsor.length) * 0.7;
+        if (norm.length <= sponsor.length) {
+            return sponsor.includes(norm) && norm.length >= 5;
         } else {
-            // Sponsor name should be substantially contained in input name  
-            return normalizedInput.includes(sponsorCompany) && sponsorCompany.length >= 5;
+            return norm.includes(sponsor) && sponsor.length >= 5;
         }
     });
 }

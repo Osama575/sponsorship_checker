@@ -1,6 +1,7 @@
 {
     "name": "sponsorship-checker",
     "version": "1.0.0",
+    "license": "Apache-2.0",
     "scripts": {
         "build": "tsc",
         "postbuild": "copy manifest.json dist\\ && copy sponsorshipList.json dist\\ && copy src\\popup.html dist\\",

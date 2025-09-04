@@ -1,168 +1,184 @@
-// Enhanced interactive sponsorship checker
-class SponsorshipChecker {
-    private sponsorshipCache = new Map<string, boolean>();
-    private observer: MutationObserver;
+// Enhanced Sponsorship Checker with Improved Normalization & Performance UX
 
-    constructor() {
-        this.init();
-        this.observer = new MutationObserver(() => this.checkAllCompanies());
-        this.observer.observe(document.body, { childList: true, subtree: true });
+// Global flag to prevent multiple instances
+if ((window as any).sponsorshipCheckerInitialized) {
+    console.log('Sponsorship checker already initialized, skipping...');
+} else {
+    (window as any).sponsorshipCheckerInitialized = true;
+
+    // Debounce utility
+    function debounce(fn: Function, delay: number): () => void {
+        let timer: number;
+        return function (this: any, ...args: any[]) {
+            clearTimeout(timer);
+            timer = window.setTimeout(() => fn.apply(this, args), delay);
+        };
     }
 
-    private init() {
-        this.injectStyles();
-        this.checkAllCompanies();
-    }
+    class SponsorshipChecker {
+        private sponsorshipCache = new Map<string, boolean>();
+        private mutationObserver: MutationObserver;
+        private visibilityObserver: IntersectionObserver;
+        private debouncedCheck: () => void;
+        private processedElements = new WeakSet<HTMLElement>();
+        private isRunning = false;
 
-    private injectStyles() {
-        const style = document.createElement('style');
-        style.textContent = `
-      .sponsorship-indicator {
-        display: inline-block;
-        margin-left: 8px;
-        padding: 2px 6px;
-        border-radius: 4px;
-        font-size: 12px;
-        font-weight: bold;
-        cursor: help;
-      }
-      .sponsorship-yes {
-        background: #28a745;
-        color: white;
-      }
-      .sponsorship-no {
-        background: #dc3545;
-        color: white;
-      }
-      .sponsorship-loading {
-        background: #ffc107;
-        color: black;
-      }
-      .company-highlight-yes {
-        background: linear-gradient(120deg, #28a74520 0%, #28a74520 100%);
-        border-left: 3px solid #28a745;
-        padding-left: 4px;
-      }
-      .company-highlight-no {
-        background: linear-gradient(120deg, #dc354520 0%, #dc354520 100%);
-        border-left: 3px solid #dc3545;
-        padding-left: 4px;
-      }
-    `;
-        document.head.appendChild(style);
-    }
+        constructor() {
+            this.injectStyles();
+            this.debouncedCheck = debounce(() => this.checkAllCompanies(), 300);
 
-    private getCompanySelectors(): string[] {
-        return [
-            // LinkedIn
-            ".jobs-unified-top-card__company-name a",
-            ".jobs-unified-top-card__company-name",
-            ".job-card-container__company-name",
-            ".jobs-search-results-list .job-result-card__company-name",
+            // Observe DOM changes & debounce
+            this.mutationObserver = new MutationObserver(this.debouncedCheck.bind(this));
+            this.mutationObserver.observe(document.body, { childList: true, subtree: true });
 
-            // Indeed
-            ".jobsearch-InlineCompanyRating div",
-            ".jobsearch-CompanyInfoContainer div",
-            "[data-testid='company-name']",
-            ".companyName",
+            // Observe visibility
+            this.visibilityObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        this.checkCompanyElement(entry.target as HTMLElement);
+                        this.visibilityObserver.unobserve(entry.target);
+                    }
+                });
+            }, { threshold: 0.1 });
 
-            // Generic
-            "[class*='company']",
-            "[class*='employer']",
-        ];
-    }
+            // Initial run with delay to ensure DOM is ready
+            setTimeout(() => this.checkAllCompanies(), 1000);
+        }
 
-    private async checkAllCompanies() {
-        const selectors = this.getCompanySelectors();
-        const companyElements = new Set<HTMLElement>();
+        private injectStyles() {
+            // Check if styles already exist
+            if (document.getElementById('sponsorship-checker-styles')) {
+                return;
+            }
 
-        selectors.forEach(selector => {
-            document.querySelectorAll<HTMLElement>(selector).forEach(el => {
-                if (el.textContent?.trim() && el.textContent.trim().length > 2) {
-                    companyElements.add(el);
-                }
+            const style = document.createElement('style');
+            style.id = 'sponsorship-checker-styles';
+            style.textContent = `
+                .sponsorship-indicator { display: inline-block; margin-left:8px; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold; cursor:help; }
+                .sponsorship-yes { background:#28a745; color:white; }
+                .sponsorship-no { background:#dc3545; color:white; }
+                .sponsorship-loading { background:#ffc107; color:black; }
+                .company-highlight-yes { background: linear-gradient(120deg, #28a74520 0%, #28a74520 100%); border-left:3px solid #28a745; padding-left:4px; }
+                .company-highlight-no { background: linear-gradient(120deg, #dc354520 0%, #dc354520 100%); border-left:3px solid #dc3545; padding-left:4px; }
+            `;
+            document.head.appendChild(style);
+        }
+
+        private getCompanySelectors(): string[] {
+            return [
+                ".jobs-unified-top-card__company-name a",
+                ".jobs-unified-top-card__company-name",
+                ".job-card-container__company-name",
+                ".jobs-search-results-list .job-result-card__company-name",
+                ".jobsearch-InlineCompanyRating div",
+                ".jobsearch-CompanyInfoContainer div",
+                "[data-testid='company-name']",
+                ".companyName",
+                "[class*='company']",
+                "[class*='employer']",
+            ];
+        }
+
+        private checkAllCompanies() {
+            if (this.isRunning) return;
+            this.isRunning = true;
+
+            try {
+                const elements = new Set<HTMLElement>();
+                this.getCompanySelectors().forEach(sel => {
+                    document.querySelectorAll<HTMLElement>(sel).forEach(el => {
+                        const textContent = el.textContent?.trim();
+                        if (textContent && textContent.length > 2 && !this.processedElements.has(el) && !el.querySelector('.sponsorship-indicator')) {
+                            elements.add(el);
+                        }
+                    });
+                });
+
+                // Observe for visibility & defer check
+                elements.forEach(el => this.visibilityObserver.observe(el));
+            } finally {
+                this.isRunning = false;
+            }
+        }
+
+        private async checkCompanyElement(element: HTMLElement) {
+            // Skip if already processed or has indicators
+            if (this.processedElements.has(element) || element.querySelector('.sponsorship-indicator')) {
+                return;
+            }
+
+            const name = element.textContent?.trim();
+            if (!name || name.length < 3) return;
+
+            // Mark as processed immediately to prevent duplicates
+            this.processedElements.add(element);
+
+            // Remove any existing indicators first
+            this.removeExistingIndicators(element);
+
+            // Loading
+            const loading = this.createIndicator('⏳', 'Checking...', 'sponsorship-loading');
+            element.appendChild(loading);
+
+            try {
+                const sponsored = await this.fetchSponsorship(name);
+                loading.remove();
+                this.updateIndicator(element, sponsored, name);
+                this.highlightCompany(element, sponsored);
+            } catch {
+                loading.remove();
+                // Remove from processed set if failed
+                this.processedElements.delete(element);
+            }
+        }
+
+        private removeExistingIndicators(element: HTMLElement) {
+            // Remove any existing sponsorship indicators
+            element.querySelectorAll('.sponsorship-indicator').forEach(indicator => {
+                indicator.remove();
             });
-        });
 
-        for (const element of companyElements) {
-            await this.checkCompanyElement(element);
+            // Remove highlight classes
+            element.classList.remove('company-highlight-yes', 'company-highlight-no');
+        }
+
+        private createIndicator(symbol: string, title: string, cls: string) {
+            const span = document.createElement('span');
+            span.className = `sponsorship-indicator ${cls}`;
+            span.textContent = symbol;
+            span.title = title;
+            return span;
+        }
+
+        private updateIndicator(el: HTMLElement, yes: boolean, name: string) {
+            // Double-check no existing indicators
+            this.removeExistingIndicators(el);
+
+            const text = yes ? '✅ VISA' : '❌ NO VISA';
+            const cls = yes ? 'sponsorship-yes' : 'sponsorship-no';
+            const ind = this.createIndicator(text, `${name} ${yes ? 'sponsors' : 'does not sponsor'} work visas`, cls);
+            el.appendChild(ind);
+            chrome.runtime.sendMessage({ type: 'setBadge', text: yes ? '✔' : '✖' });
+        }
+
+        private highlightCompany(el: HTMLElement, yes: boolean) {
+            el.classList.add(yes ? 'company-highlight-yes' : 'company-highlight-no');
+        }
+
+        private fetchSponsorship(company: string): Promise<boolean> {
+            if (this.sponsorshipCache.has(company)) {
+                return Promise.resolve(this.sponsorshipCache.get(company) || false);
+            }
+            return new Promise(resolve => {
+                chrome.runtime.sendMessage({ type: 'checkCompany', company }, (res: { sponsored: boolean } | undefined) => {
+                    const sponsored = res?.sponsored ?? false;
+                    this.sponsorshipCache.set(company, sponsored);
+                    resolve(sponsored);
+                });
+            });
         }
     }
 
-    private async checkCompanyElement(element: HTMLElement) {
-        const companyName = element.textContent?.trim();
-        if (!companyName || companyName.length < 3) return;
-
-        // Skip if already processed
-        if (element.querySelector('.sponsorship-indicator')) return;
-
-        // Add loading indicator
-        const indicator = this.createIndicator('⏳', 'Checking...', 'sponsorship-loading');
-        element.appendChild(indicator);
-
-        try {
-            const isSponsored = await this.checkSponsorship(companyName);
-            this.updateIndicator(element, isSponsored, companyName);
-            this.highlightCompany(element, isSponsored);
-        } catch (error) {
-            console.error('Sponsorship check failed:', error);
-            indicator.remove();
-        }
-    }
-
-    private createIndicator(text: string, title: string, className: string): HTMLSpanElement {
-        const indicator = document.createElement('span');
-        indicator.className = `sponsorship-indicator ${className}`;
-        indicator.textContent = text;
-        indicator.title = title;
-        return indicator;
-    }
-
-    private updateIndicator(element: HTMLElement, isSponsored: boolean, companyName: string) {
-        const loadingIndicator = element.querySelector('.sponsorship-loading');
-        if (loadingIndicator) {
-            loadingIndicator.remove();
-        }
-
-        const text = isSponsored ? '✅ VISA' : '❌ NO VISA';
-        const title = isSponsored
-            ? `${companyName} sponsors work visas`
-            : `${companyName} does not sponsor work visas`;
-        const className = isSponsored ? 'sponsorship-yes' : 'sponsorship-no';
-
-        const indicator = this.createIndicator(text, title, className);
-        element.appendChild(indicator);
-
-        // Update badge
-        chrome.runtime.sendMessage({
-            type: "setBadge",
-            text: isSponsored ? "✔" : "✖"
-        });
-    }
-
-    private highlightCompany(element: HTMLElement, isSponsored: boolean) {
-        const highlightClass = isSponsored ? 'company-highlight-yes' : 'company-highlight-no';
-        element.classList.add(highlightClass);
-    }
-
-    private async checkSponsorship(companyName: string): Promise<boolean> {
-        // Check cache first
-        if (this.sponsorshipCache.has(companyName)) {
-            return this.sponsorshipCache.get(companyName)!;
-        }
-
-        return new Promise((resolve) => {
-            chrome.runtime.sendMessage(
-                { type: "checkCompany", company: companyName },
-                (response: { sponsored: boolean }) => {
-                    const isSponsored = response?.sponsored || false;
-                    this.sponsorshipCache.set(companyName, isSponsored);
-                    resolve(isSponsored);
-                }
-            );
-        });
-    }
+    // Initialize checker
+    new SponsorshipChecker();
 }
-
-// Start the enhanced sponsorship checker
-new SponsorshipChecker();
