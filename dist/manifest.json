@@ -21,7 +21,15 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*/*"
+        "*://*.linkedin.com/*",
+        "*://*.indeed.com/*",
+        "*://*.indeed.co.uk/*",
+        "*://*.glassdoor.com/*",
+        "*://*.glassdoor.co.uk/*",
+        "*://*.monster.com/*",
+        "*://*.monster.co.uk/*",
+        "*://*.ziprecruiter.com/*",
+        "*://*.ziprecruiter.co.uk/*"
       ],
       "js": [
         "contentScript.js"
