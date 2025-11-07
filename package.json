@@ -3,9 +3,10 @@
     "version": "1.0.0",
     "license": "Apache-2.0",
     "scripts": {
-        "build": "tsc",
-        "postbuild": "copy manifest.json dist\\ && copy sponsorshipList.json dist\\ && copy src\\popup.html dist\\",
-        "convert": "npx tsx src/converter.ts"
+        "build": "tsc && npm run copy-files",
+        "copy-files": "node -e \"const fs = require('fs'); fs.copyFileSync('manifest.json', 'dist/manifest.json'); fs.copyFileSync('sponsorshipList.json', 'dist/sponsorshipList.json'); fs.copyFileSync('src/popup.html', 'dist/popup.html');\"",
+        "convert": "npx tsx src/converter.ts",
+        "watch": "tsc --watch"
     },
     "ts-node": {
         "esm": true
